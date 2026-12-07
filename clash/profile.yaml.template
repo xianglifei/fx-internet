@@ -60,6 +60,10 @@ rules:
   - DOMAIN,invite.linuxdo.org,DIRECT
   - GEOSITE,private,DIRECT
   - GEOSITE,cn,DIRECT
+  # 已知境外域名按「域名」走代理:GFW 会把 twitter/google 等静态域名的 DNS 污染成
+  # 国内 IP,单靠 GEOIP,CN,DIRECT 会把它们误判直连而超时(abs.twimg.com 曾解析到
+  # Facebook 段 IP)。用 geolocation-!cn 在解析前就分流,不受污染影响。
+  - GEOSITE,geolocation-!cn,PROXY
   - GEOIP,private,DIRECT,no-resolve
   - GEOIP,CN,DIRECT
   - MATCH,PROXY
