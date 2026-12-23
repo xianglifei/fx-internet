@@ -59,25 +59,53 @@ fun FxInternetTheme(
     val colorScheme = if (darkTheme) {
         darkColorScheme(
             primary = fx.accent,
+            onPrimary = Color(0xFF0B101A),
+            primaryContainer = Color(0xFF1E2D52),
+            onPrimaryContainer = Color(0xFFDCE4FF),
+            secondary = fx.accent,
+            onSecondary = Color(0xFF0B101A),
+            secondaryContainer = Color(0xFF1E2D52),
+            onSecondaryContainer = Color(0xFFDCE4FF),
+            tertiary = fx.ok,
             background = fx.bg,
             surface = fx.surface,
             surfaceVariant = fx.surface2,
+            surfaceContainerLowest = fx.bg,
+            surfaceContainerLow = fx.surface,
+            surfaceContainer = fx.surface,
+            surfaceContainerHigh = fx.surface2,
+            surfaceContainerHighest = Color(0xFF222E42),
             onBackground = fx.text,
             onSurface = fx.text,
             onSurfaceVariant = fx.dim,
             outline = fx.border,
+            outlineVariant = fx.border,
             error = fx.bad
         )
     } else {
         lightColorScheme(
             primary = fx.accent,
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFE8EDFF),
+            onPrimaryContainer = fx.accent,
+            secondary = fx.accent,
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE8EDFF),
+            onSecondaryContainer = fx.accent,
+            tertiary = fx.ok,
             background = fx.bg,
             surface = fx.surface,
             surfaceVariant = fx.surface2,
+            surfaceContainerLowest = fx.surface,
+            surfaceContainerLow = fx.surface,
+            surfaceContainer = fx.surface,
+            surfaceContainerHigh = fx.surface2,
+            surfaceContainerHighest = Color(0xFFE6EBF3),
             onBackground = fx.text,
             onSurface = fx.text,
             onSurfaceVariant = fx.dim,
             outline = fx.border,
+            outlineVariant = fx.border,
             error = fx.bad
         )
     }

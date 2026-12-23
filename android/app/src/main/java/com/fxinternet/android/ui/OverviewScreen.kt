@@ -28,14 +28,15 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.SignalWifiOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +79,7 @@ fun OverviewScreen(
 ) {
     val fx = LocalFxPalette.current
     var showHistory by remember { mutableStateOf(false) }
+    var showStopConfirm by remember { mutableStateOf(false) }
 
     val needsSub = settings.subscriptionUrl.isBlank()
     val needsApps = settings.allowedPackages.isEmpty()
@@ -163,11 +165,11 @@ fun OverviewScreen(
                         }
                     }
 
-                    // Hero status + main toggle button
+                    // Hero status + restrained running control
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         val titleColor = when (state.level) {
@@ -191,37 +193,38 @@ fun OverviewScreen(
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Button(
-                            onClick = onToggleVpn,
-                            enabled = !state.vpnStarting,
-                            shape = RoundedCornerShape(99.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (state.vpnRunning) fx.bad.copy(alpha = 0.14f) else fx.accent,
-                                contentColor = if (state.vpnRunning) fx.bad else Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp)
-                        ) {
-                            if (state.vpnStarting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("正在启动…", fontWeight = FontWeight.SemiBold)
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.PowerSettingsNew,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (state.vpnRunning) "停止分流代理" else "启动全自动代理",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp
-                                )
+                        if (!state.vpnRunning) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Button(
+                                onClick = onToggleVpn,
+                                enabled = !state.vpnStarting,
+                                shape = RoundedCornerShape(99.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = fx.accent,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp)
+                            ) {
+                                if (state.vpnStarting) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("正在启动…", fontWeight = FontWeight.SemiBold)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.PowerSettingsNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "启动全自动代理",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp
+                                    )
+                                }
                             }
                         }
 
@@ -244,6 +247,28 @@ fun OverviewScreen(
                                 value = "${settings.allowedPackages.size} 个",
                                 label = "分流白名单"
                             )
+                        }
+
+                        if (state.vpnRunning) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            TextButton(
+                                onClick = { showStopConfirm = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PowerSettingsNew,
+                                    contentDescription = null,
+                                    tint = fx.dim,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "暂停分流服务",
+                                    color = fx.dim,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
 
@@ -446,6 +471,37 @@ fun OverviewScreen(
         }
     }
 
+    if (showStopConfirm) {
+        AlertDialog(
+            onDismissRequest = { showStopConfirm = false },
+            containerColor = fx.surface,
+            title = { Text("暂停全自动分流服务？", color = fx.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "暂停后，白名单内的软件将恢复直连，后台巡检也将同步暂停。",
+                    color = fx.dim,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showStopConfirm = false
+                        onToggleVpn()
+                    }
+                ) {
+                    Text("确认暂停", color = fx.bad, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStopConfirm = false }) {
+                    Text("取消", color = fx.dim)
+                }
+            }
+        )
+    }
+
     if (showHistory) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -539,7 +595,7 @@ private fun ModeSegmentedControl(
             ) {
                 Text(
                     text = mode.label,
-                    color = if (selected) Color.White else fx.dim,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary else fx.dim,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -630,7 +686,7 @@ private fun TinyPill(text: String, tint: Color) {
 }
 
 @Composable
-private fun PatrolHistorySheet(
+internal fun PatrolHistorySheet(
     events: List<PatrolEvent>,
     costTodayMb: Double,
     quotaMb: Int,

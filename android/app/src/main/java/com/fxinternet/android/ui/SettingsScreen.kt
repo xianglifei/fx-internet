@@ -125,8 +125,8 @@ fun SettingsScreen(
                     value = filterInput,
                     onValueChange = { filterInput = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("节点名称过滤关键词（选填，留空=全部节点）") },
-                    placeholder = { Text("例如 JMS") },
+                    label = { Text("节点名过滤（选填）") },
+                    placeholder = { Text("留空=全部节点，例如 JMS") },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp)
                 )

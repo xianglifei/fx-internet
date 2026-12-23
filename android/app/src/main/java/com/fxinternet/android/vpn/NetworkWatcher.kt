@@ -85,6 +85,7 @@ class NetworkWatcher(
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun findBestUnderlyingNetwork(): Network? {
         val networks = cm.allNetworks
         var cellular: Network? = null
