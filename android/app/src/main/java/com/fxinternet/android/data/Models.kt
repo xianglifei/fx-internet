@@ -60,7 +60,9 @@ data class AppSettings(
 data class NodeSnapshot(
     val fullName: String,
     val shortName: String,
+    val displayLabel: String = displayNodeLabel(fullName),
     val alive: Boolean,
+    val checked: Boolean = true,
     val delayMs: Int?,
     val measuredMbps: Double?,
     val isCurrent: Boolean,
@@ -119,4 +121,15 @@ data class GatewayUiState(
 fun shortNodeName(name: String): String {
     val idx = name.lastIndexOf('@')
     return if (idx >= 0 && idx + 1 < name.length) name.substring(idx + 1) else name
+}
+
+private val FQDN_HOST_PORT_REGEX = Regex("^([a-zA-Z0-9-]+)\\.(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(?::(\\d+))?$")
+
+fun displayNodeLabel(name: String): String {
+    val short = shortNodeName(name).trim()
+    if (short.isEmpty()) return short
+    val match = FQDN_HOST_PORT_REGEX.matchEntire(short) ?: return short
+    val hostPrefix = match.groupValues[1]
+    val port = match.groupValues[2]
+    return if (port.isEmpty() || port == "443") hostPrefix else "$hostPrefix :$port"
 }

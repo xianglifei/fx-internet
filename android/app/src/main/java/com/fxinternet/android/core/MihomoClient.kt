@@ -37,6 +37,8 @@ data class SpeedProbeResult(
 interface MihomoGateway {
     suspend fun getVersion(): String?
     suspend fun getProxies(): Map<String, ProxyEntry>
+    suspend fun getProviderProxies(providerName: String = MihomoConfigBuilder.PROVIDER_NAME): Map<String, ProxyEntry> =
+        emptyMap()
     suspend fun getConnections(): ConnectionsSummary?
     suspend fun closeAllConnections(): Boolean
     suspend fun selectProxy(group: String, nodeName: String): Boolean
@@ -97,47 +99,29 @@ class OkHttpMihomoClient(
                 if (!resp.isSuccessful) return@runCatching emptyMap()
                 val body = resp.body?.string() ?: return@runCatching emptyMap()
                 val proxiesObj = JSONObject(body).optJSONObject("proxies") ?: return@runCatching emptyMap()
-                buildMap {
+                buildMap<String, ProxyEntry> {
                     val keys = proxiesObj.keys()
                     while (keys.hasNext()) {
                         val name = keys.next()
                         val item = proxiesObj.optJSONObject(name) ?: continue
-                        val allArr = item.optJSONArray("all")
-                        val allList = buildList {
-                            if (allArr != null) {
-                                for (i in 0 until allArr.length()) {
-                                    add(allArr.optString(i))
-                                }
-                            }
-                        }
-                        val hist = item.optJSONArray("history")
-                        var delayMs: Int? = null
-                        var checkTime: String? = null
-                        if (hist != null && hist.length() > 0) {
-                            val last = hist.optJSONObject(hist.length() - 1)
-                            if (last != null) {
-                                val d = last.optInt("delay", 0)
-                                delayMs = if (d > 0) d else null
-                                checkTime = last.optString("time", "").ifEmpty { null }
-                            }
-                        }
-                        put(
-                            name,
-                            ProxyEntry(
-                                name = name,
-                                type = item.optString("type", ""),
-                                now = item.optString("now", ""),
-                                all = allList,
-                                alive = item.optBoolean("alive", delayMs != null),
-                                lastDelayMs = delayMs,
-                                lastCheckTime = checkTime
-                            )
-                        )
+                        put(name, parseProxyItem(name, item))
                     }
                 }
             }
         }.getOrDefault(emptyMap())
     }
+
+    override suspend fun getProviderProxies(providerName: String): Map<String, ProxyEntry> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val encoded = URLEncoder.encode(providerName, "UTF-8").replace("+", "%20")
+                directClient.newCall(authReq("/providers/proxies/$encoded").get().build()).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching emptyMap()
+                    val body = resp.body?.string() ?: return@runCatching emptyMap()
+                    parseProviderProxiesJson(body)
+                }
+            }.getOrDefault(emptyMap())
+        }
 
     override suspend fun getConnections(): ConnectionsSummary? = withContext(Dispatchers.IO) {
         runCatching {
@@ -286,9 +270,82 @@ class OkHttpMihomoClient(
         }
 
     companion object {
+        private const val HEALTH_CHECK_URL = "https://www.gstatic.com/generate_204"
         private val DIRECT_PROBES = listOf(
             "http://connect.rom.miui.com/generate_204",
             "http://223.5.5.5/generate_204"
         )
+
+        internal fun parseProviderProxiesJson(body: String): Map<String, ProxyEntry> {
+            val arr = JSONObject(body).optJSONArray("proxies") ?: return emptyMap()
+            return buildMap {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val name = item.optString("name", "")
+                    if (name.isEmpty()) continue
+                    put(name, parseProxyItem(name, item))
+                }
+            }
+        }
+
+        internal fun parseProxyItem(name: String, item: JSONObject): ProxyEntry {
+            val allArr = item.optJSONArray("all")
+            val allList = buildList {
+                if (allArr != null) {
+                    for (i in 0 until allArr.length()) {
+                        add(allArr.optString(i))
+                    }
+                }
+            }
+
+            // mihomo stores per-URL delay test results under extra[url].history and/or top-level history
+            var bestTime: String? = null
+            var bestDelay: Int? = null
+            var hasAnyHistory = false
+
+            fun inspectHistory(arr: org.json.JSONArray?) {
+                if (arr == null || arr.length() == 0) return
+                val last = arr.optJSONObject(arr.length() - 1) ?: return
+                hasAnyHistory = true
+                val t = last.optString("time", "").ifEmpty { null }
+                val d = last.optInt("delay", 0)
+                val parsedDelay = if (d > 0) d else null
+                if (bestTime == null || (t != null && t > bestTime!!)) {
+                    bestTime = t
+                    bestDelay = parsedDelay
+                } else if (t == bestTime && parsedDelay != null && bestDelay == null) {
+                    bestDelay = parsedDelay
+                }
+            }
+
+            val extra = item.optJSONObject("extra")
+            if (extra != null) {
+                inspectHistory(extra.optJSONObject(HEALTH_CHECK_URL)?.optJSONArray("history"))
+                val extraKeys = extra.keys()
+                while (extraKeys.hasNext()) {
+                    val k = extraKeys.next()
+                    if (k != HEALTH_CHECK_URL) {
+                        inspectHistory(extra.optJSONObject(k)?.optJSONArray("history"))
+                    }
+                }
+            }
+            inspectHistory(item.optJSONArray("history"))
+
+            val alive = when {
+                bestDelay != null -> true
+                item.has("alive") -> item.optBoolean("alive", false)
+                else -> !hasAnyHistory
+            }
+
+            return ProxyEntry(
+                name = name,
+                type = item.optString("type", ""),
+                now = item.optString("now", ""),
+                all = allList,
+                alive = alive,
+                lastDelayMs = bestDelay,
+                lastCheckTime = bestTime
+            )
+        }
     }
 }

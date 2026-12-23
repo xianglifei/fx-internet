@@ -329,11 +329,17 @@ class FxVpnService : VpnService() {
         updateNotification("运行中 · ${allowed.size} 个应用分流")
         processManager.appendLog("VPN 隧道已建立，${allowed.size} 个应用走分流，其余全部系统直连")
 
-        // Kick off an initial non-blocking free delay test so nodes show live latency promptly
+        // Wait for provider nodes to load, then trigger an initial free delay check so latency populates promptly
         serviceScope.launch {
-            delay(2000)
-            mihomoClient.testGroupDelay("PROXY", 4000)
-            refreshUiSnapshotOnce()
+            repeat(15) {
+                if (!isRunning) return@launch
+                if (mihomoClient.getProviderProxies().isNotEmpty()) {
+                    mihomoClient.testGroupDelay("PROXY", 4000)
+                    refreshUiSnapshotOnce()
+                    return@launch
+                }
+                delay(1000)
+            }
         }
     }
 
@@ -656,6 +662,7 @@ class FxVpnService : VpnService() {
             return null to 0L
         }
         val proxies = mihomoClient.getProxies()
+        val providerProxies = mihomoClient.getProviderProxies()
         val conns = mihomoClient.getConnections()
         var speedMbps = 0.0
         var nextTotal = prevTotalBytes
@@ -671,6 +678,7 @@ class FxVpnService : VpnService() {
         updateDerivedUiState(
             version = version,
             proxies = proxies,
+            providerProxies = providerProxies,
             proxyConns = conns?.proxyConns ?: 0,
             speedMbps = speedMbps
         )
@@ -685,6 +693,7 @@ class FxVpnService : VpnService() {
     private fun updateDerivedUiState(
         version: String?,
         proxies: Map<String, ProxyEntry>,
+        providerProxies: Map<String, ProxyEntry> = emptyMap(),
         proxyConns: Int,
         speedMbps: Double
     ) {
@@ -709,31 +718,62 @@ class FxVpnService : VpnService() {
         }
 
         val sweepMap = persisted.lastSweepMbps
+        val hasSweep = sweepMap.values.any { it > 0.0 }
         val fastestMeasuredShort = sweepMap.filterValues { it > 0.0 }.maxByOrNull { it.value }?.key
         var latestHealthTime: String? = null
 
-        val snapshots = nodeNames.map { full ->
-            val entry = proxies[full]
+        val rawSnapshots = nodeNames.map { full ->
+            // Provider leaf nodes live in /providers/proxies/SUB (not in /proxies)
+            val entry = providerProxies[full] ?: proxies[full]
             val short = shortNodeName(full)
             val delay = entry?.lastDelayMs
             val checkTime = entry?.lastCheckTime
+            val checked = entry != null && (delay != null || checkTime != null || !entry.alive)
             if (checkTime != null && (latestHealthTime == null || checkTime > latestHealthTime!!)) {
                 latestHealthTime = checkTime
             }
             NodeSnapshot(
                 fullName = full,
                 shortName = short,
-                alive = entry?.alive ?: (delay != null && delay > 0),
+                displayLabel = com.fxinternet.android.data.displayNodeLabel(full),
+                alive = entry?.alive ?: true,
+                checked = checked,
                 delayMs = delay,
                 measuredMbps = sweepMap[short],
                 isCurrent = full == effective,
-                isFastest = short == fastestMeasuredShort && (sweepMap[short] ?: 0.0) > 0.0
+                isFastest = false
             )
         }
+
+        val lowestDelayFull = rawSnapshots
+            .filter { it.alive && it.delayMs != null && it.delayMs > 0 }
+            .minByOrNull { it.delayMs!! }
+            ?.fullName
+
+        val snapshots = rawSnapshots
+            .map { snap ->
+                val isFastest = if (hasSweep) {
+                    snap.shortName == fastestMeasuredShort && (snap.measuredMbps ?: 0.0) > 0.0 && snap.alive
+                } else {
+                    snap.fullName == lowestDelayFull
+                }
+                snap.copy(isFastest = isFastest)
+            }
+            .sortedWith(
+                if (hasSweep) {
+                    compareByDescending<NodeSnapshot> { it.alive }
+                        .thenByDescending { it.measuredMbps ?: -1.0 }
+                        .thenBy { it.delayMs ?: Int.MAX_VALUE }
+                } else {
+                    compareByDescending<NodeSnapshot> { it.alive }
+                        .thenBy { it.delayMs ?: Int.MAX_VALUE }
+                }
+            )
 
         val kernelUp = version != null
         val netKind = networkWatcher.currentKind()
         val anyAliveNode = snapshots.any { it.alive }
+        val exitLabel = com.fxinternet.android.data.displayNodeLabel(effective)
 
         val level: HealthLevel
         val title: String
@@ -772,13 +812,13 @@ class FxVpnService : VpnService() {
             pinned && settings.routingMode == RoutingMode.SWEEP -> {
                 level = HealthLevel.YELLOW
                 title = "已钉住最快节点"
-                subtitle = "当前出口 ${shortNodeName(effective)} · 拥堵消退后自动交还 AUTO"
+                subtitle = "当前出口 $exitLabel · 拥堵消退后自动交还 AUTO"
                 proxyOk = true
             }
             settings.routingMode == RoutingMode.MANUAL -> {
                 level = HealthLevel.GREEN
                 title = "手动选路运行中"
-                subtitle = "当前出口 ${shortNodeName(effective)} · 点击节点可随时切换"
+                subtitle = "当前出口 $exitLabel · 点击节点可随时切换"
                 proxyOk = true
             }
             else -> {
@@ -791,7 +831,7 @@ class FxVpnService : VpnService() {
                     "按实测自动选优"
                 }
                 title = "一切正常"
-                subtitle = "$modeDesc · 出口 ${shortNodeName(effective)}"
+                subtitle = "$modeDesc · 出口 $exitLabel"
                 proxyOk = true
             }
         }

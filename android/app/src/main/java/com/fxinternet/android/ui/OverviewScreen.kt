@@ -625,16 +625,23 @@ private fun NodeRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            val dotColor = when {
+                !node.checked -> fx.dim
+                node.alive && node.delayMs != null -> fx.ok
+                node.alive -> fx.ok
+                else -> fx.bad
+            }
+            val isDead = node.checked && !node.alive
             Box(
                 modifier = Modifier
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(if (node.alive) fx.ok else fx.bad)
+                    .background(dotColor)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = node.shortName,
-                    color = if (node.alive) fx.text else fx.bad,
+                    text = node.displayLabel,
+                    color = if (isDead) fx.bad else fx.text,
                     fontSize = 13.sp,
                     fontWeight = if (node.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
@@ -652,9 +659,19 @@ private fun NodeRow(
                 }
             }
         }
+        val delayText = when {
+            node.delayMs != null -> "${node.delayMs}ms"
+            !node.checked -> "待测"
+            else -> "超时"
+        }
+        val delayColor = when {
+            node.delayMs != null -> fx.dim
+            !node.checked -> fx.dim
+            else -> fx.bad
+        }
         Text(
-            text = node.delayMs?.let { "${it}ms" } ?: "超时",
-            color = if (node.delayMs != null) fx.dim else fx.bad,
+            text = delayText,
+            color = delayColor,
             fontSize = 12.sp,
             modifier = Modifier.weight(0.85f)
         )
