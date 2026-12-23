@@ -11,3 +11,4 @@ app/src/main/jniLibs/arm64-v8a/libmihomo.so
 app/src/main/assets/geosite.dat
 app/src/main/assets/country.mmdb
 app/src/test/snapshots/
+.kotlin/
