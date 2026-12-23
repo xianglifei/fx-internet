@@ -1,0 +1,12 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.iml
+.idea/
+app/libs/*.aar
+app/src/main/jniLibs/arm64-v8a/libmihomo.so
+app/src/main/assets/geosite.dat
+app/src/main/assets/country.mmdb
