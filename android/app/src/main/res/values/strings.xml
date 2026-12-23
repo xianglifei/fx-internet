@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">fx-internet</string>
+    <string name="tile_label">fx-internet</string>
+    <string name="notif_channel_vpn">智能代理网关状态</string>
+</resources>
